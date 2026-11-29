@@ -120,7 +120,18 @@ jobs:
           render_env=()
           [ -z "$PREVIEW_PRESET" ] || preset_args=(--preset "$PREVIEW_PRESET")
           [ -z "$PREVIEW_FPS" ] || fps_args=(--fps "$PREVIEW_FPS")
-          [ -z "$PREVIEW_FRAMES" ] || duration_args=(--duration "$PREVIEW_FRAMES")
+          # previewFrames counts OUTPUT frames (at previewFps), but
+          # `render --duration` takes DESIGN frames and rescales them by
+          # outputFps/designFps — convert, or a 30 fps project previewed at
+          # 15 fps renders half the timeline (level_up: 51 s instead of 102 s).
+          if [ -n "$PREVIEW_FRAMES" ]; then
+            design_frames="$PREVIEW_FRAMES"
+            if [ -n "$PREVIEW_FPS" ]; then
+              design_fps=$(grep -E '^\s*fps:' "$PROJECT_DIR/yoclip.yaml" | head -1 | grep -oE '[0-9]+' | head -1)
+              [ -z "$design_fps" ] || design_frames=$(( PREVIEW_FRAMES * design_fps / PREVIEW_FPS ))
+            fi
+            duration_args=(--duration "$design_frames")
+          fi
           if [ "$RUNNER_OS" = "Linux" ]; then
             render_env=(xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 YOCLIP_FLUTTER_GPU=1)
           fi
