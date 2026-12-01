@@ -38,12 +38,16 @@ jobs:
           from pathlib import Path
 
           catalog = json.loads(Path('gallery.json').read_text())
-          gpu_samples = {
-              'yoclip_big_idea_v2',
-              'yoclip_level_up',
-              'yoclip_threejs',
-              'yoclip_write_the_light',
-          }
+
+          # Three.js samples used to go to macos-latest for Metal, but the
+          # hosted macOS VMs have no GPU ("IOServiceMatching failed for
+          # AppleM2ScalerParavirtualizedDriver"): level_up took 2h05 and
+          # write_the_light hung for the whole 180 min budget at the
+          # encoder (run 46674462738). The same scenes render on ubuntu
+          # under Mesa at ~1-2 s/frame (Headless Linux gate, local Docker
+          # replica), so everything stays on ubuntu-latest. Keep a set as
+          # the escape hatch for a future GPU runner label.
+          gpu_samples = set()
           include = []
           for sample in catalog['samples']:
               include.append({
@@ -65,7 +69,7 @@ jobs:
     needs: prepare
     name: Render ${{ matrix.sample_id }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 180
+    timeout-minutes: 240
     env:
       # Job-level so the upload step can see it (step-level env is invisible
       # to sibling steps — an empty path made upload-artifact scan `/`).
