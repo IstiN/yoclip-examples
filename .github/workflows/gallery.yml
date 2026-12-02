@@ -288,6 +288,9 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     needs: package
+    # Explicit: the default success() is false whenever the skipped render
+    # matrix is part of the graph (repackage mode).
+    if: ${{ !cancelled() && needs.package.result == 'success' }}
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
