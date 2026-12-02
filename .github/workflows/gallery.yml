@@ -2,6 +2,14 @@ name: Publish Studio Samples gallery
 
 on:
   workflow_dispatch:
+    inputs:
+      repackage_from:
+        description: >-
+          Run id whose preview-* artifacts to repackage and redeploy as is
+          (revision bumps, catalog fixes) instead of rendering again.
+        required: false
+        default: ''
+        type: string
   push:
     branches: [main]
     paths:
@@ -67,6 +75,7 @@ jobs:
 
   render:
     needs: prepare
+    if: ${{ github.event.inputs.repackage_from == '' }}
     name: Render ${{ matrix.sample_id }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 240
@@ -168,6 +177,7 @@ jobs:
 
   package:
     needs: [prepare, render]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && (needs.render.result == 'success' || needs.render.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -185,11 +195,25 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends python3-pil ffmpeg
       - name: Download full previews
+        if: github.event.inputs.repackage_from == ''
         uses: actions/download-artifact@v4
         with:
           pattern: preview-*
           path: ${{ env.GALLERY_BUILD }}/gallery-previews
           merge-multiple: true
+      - name: Download full previews from a previous run
+        if: github.event.inputs.repackage_from != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPACKAGE_FROM: ${{ github.event.inputs.repackage_from }}
+        run: |
+          for artifact in $(gh api \
+              "repos/$GITHUB_REPOSITORY/actions/runs/$REPACKAGE_FROM/artifacts?per_page=100" \
+              --jq '.artifacts[].name' | grep '^preview-'); do
+            gh run download "$REPACKAGE_FROM" --repo "$GITHUB_REPOSITORY" \
+              --name "$artifact" --dir "$GALLERY_BUILD/gallery-previews"
+          done
+          ls "$GALLERY_BUILD/gallery-previews"
       - name: Reject flat placeholder previews
         working-directory: examples
         run: |
